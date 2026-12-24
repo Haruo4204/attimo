@@ -12,7 +12,7 @@ replayed-capture.workspace = true
 # DeepFilterNet 3 with its bundled model, run on the CPU by tract (pure Rust). The crates.io
 # release predates the DeepFilterNet 3 model, so the upstream tag is used.
 deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", tag = "v0.5.6", default-features = false, features = ["tract", "default-model"] }
-ndarray = "0.15"
+ndarray = "0.17"
 
 [lints]
 workspace = true
