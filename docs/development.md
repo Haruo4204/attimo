@@ -76,6 +76,7 @@ cd apps/attimo
 cargo test --release --features tauri/custom-protocol
 ```
 
+- The app's tests need FFmpeg: add the `binaries` folder to `PATH` first.
 - The app's `listen` tests need the speech helper and two of Windows' English voices.
 - The encoder and capture tests need a graphics card and a signed-in desktop.
 - Two symlink tests need Developer Mode or administrator rights.

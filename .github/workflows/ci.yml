@@ -34,13 +34,19 @@ jobs:
       - name: No injection, hooks or simulated input
         run: bash scripts/check-forbidden-apis.sh
       - name: Fetch FFmpeg
-        run: cargo xtask sidecars fetch
+        run: |
+          cargo xtask sidecars fetch
+          cygpath -w "$PWD/binaries" >> "$GITHUB_PATH"
       - name: Engine tests
         run: cargo test --locked -p replayed-events -p replayed-store
+      # Optimised, because noise cancellation has to keep up with real time.
       # Skipped: `listen` needs the speech helper and Windows voices.
       - name: App tests
         working-directory: apps/attimo
-        run: cargo test --locked --features tauri/custom-protocol -- --skip listen
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+        run: cargo test --release --locked --features tauri/custom-protocol -- --skip listen
       - name: Speech helper compiles
         working-directory: apps/attimo-listen
         env:

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed:** undoing a deletion failed when the clip folder was stored with a
+  shortened Windows name, such as `C:\Users\RUNNER~1`.
+
 ## 0.1.1
 
 - **Changed:** the "Start with Windows" switch shows what Windows is actually set

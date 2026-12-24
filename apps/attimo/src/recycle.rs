@@ -3,11 +3,23 @@
 use anyhow::{ensure, Context, Result};
 use std::path::{Path, PathBuf};
 use windows::core::PCWSTR;
+use windows::Win32::Storage::FileSystem::GetLongPathNameW;
 use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
 
 /// One spelling per file: backslashes, lower case.
 fn plain(path: &str) -> String {
     path.replace('/', "\\").to_lowercase()
+}
+
+/// `path` with its folder's full name instead of a short one (`RUNNER~1`): the bin stores full names.
+fn full(path: &Path) -> PathBuf {
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else { return path.into() };
+    let folder: Vec<u16> = folder.to_string_lossy().replace('/', "\\").encode_utf16().chain([0]).collect();
+    let mut long = vec![0; 32_768];
+    // SAFETY: the path ends with a zero and the buffer's length goes with it.
+    let len = unsafe { GetLongPathNameW(PCWSTR(folder.as_ptr()), Some(&mut long)) } as usize;
+    // 0: the folder is gone, so only the name as given is known.
+    if len == 0 || len > long.len() { path.into() } else { Path::new(&String::from_utf16_lossy(&long[..len])).join(name) }
 }
 
 pub fn delete(path: &Path) -> Result<()> {
@@ -31,7 +43,7 @@ pub fn delete(path: &Path) -> Result<()> {
 /// the file itself. Moving it back is a rename on the same drive.
 pub fn restore(path: &Path) -> Result<()> {
     ensure!(!path.exists(), "A file with that name is already there.");
-    let wanted = plain(&path.to_string_lossy());
+    let wanted = plain(&full(path).to_string_lossy());
     let drive = wanted.get(..2).filter(|d| d.ends_with(':')).context("Only clips on a drive with a letter can be brought back here.")?;
     let mut found: Option<(u64, PathBuf)> = None;
     // Only this user's own folder in the bin can be read; the others answer with an error.
@@ -69,10 +81,23 @@ fn parse(info: &[u8]) -> Option<(u64, String)> {
 
 #[cfg(test)]
 mod tests {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::GetShortPathNameW;
+
     #[test]
     fn a_deleted_clip_comes_back_with_its_content() {
         let dir = std::env::temp_dir().join(format!("attimo-recycle-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        there_and_back(&dir);
+        // Again through the folder's short name, where the drive has them.
+        let mut short = [0; 260];
+        // SAFETY: both buffers outlive the call.
+        let len = unsafe { GetShortPathNameW(&HSTRING::from(dir.as_path()), Some(&mut short)) } as usize;
+        there_and_back(std::path::Path::new(&String::from_utf16_lossy(&short[..len])));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn there_and_back(dir: &std::path::Path) {
         let file = dir.join("Clip ä 日本.mp4");
         // The newest of two deletions with the same name is the one that returns.
         for content in ["old", "new"] {
@@ -88,6 +113,5 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "old");
         std::fs::remove_file(&file).unwrap();
         assert!(super::restore(&file).is_err(), "nothing is left in the bin");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
