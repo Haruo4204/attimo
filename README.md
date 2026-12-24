@@ -1,35 +1,73 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="112" alt="The Attimo icon" />
+
 # Attimo
 
-Instant replay for Windows 10 and 11. Attimo waits in the tray, holds the last moments of the game
-you are playing in memory, and saves them as an MP4 when you press the shortcut (Alt K).
+**Something good just happened in your game? Press a key, or say "clip that", and it's saved.**
 
-- Records only games: known titles, anything in a game store's folder, and programs you add. Never the desktop.
-- 15 seconds to 2 minutes, encoded once by the graphics card (NVIDIA, AMD, Intel), or by the processor if none works.
-- Game sound and Discord on separate tracks, or everything the computer plays, plus your microphone on its own track with built-in noise cancellation.
-- Say "clip that" to keep a clip, recognised on this computer only (optional).
-- Clips go into one folder per game. Trim, rename, star, delete and undo in the app.
-- No account, no network use, no telemetry. Nothing is injected into games and no input is simulated.
+### [Download for Windows](../../releases/latest)
 
-## Build
+Windows 10/11, 64-bit · free · no account needed
 
-Needs Rust and WebView2 (part of Windows 11).
+</div>
 
-```powershell
-cargo xtask sidecars fetch                       # ffmpeg, checked against a pinned hash
-cd apps/attimo
-cargo build --release --features tauri/custom-protocol
-```
+![Attimo holding the last 48 seconds of a game, the list of clips, and one clip open](docs/images/attimo.png)
 
-Ship `attimo.exe` with the `binaries` folder beside it. `cargo tauri build` makes the installer.
+Attimo waits next to the clock and holds the last moments of the game you're
+playing in memory. Nothing becomes a clip until you ask for it. Then it's a
+normal MP4 on your PC. It's written in Rust, runs locally and doesn't track you.
 
-## Where things are
+## Features
 
-| Path | What |
-| --- | --- |
-| `apps/attimo` | The app: window, tray, settings, tests, in-game notice |
-| `crates/recorder`, `replay`, `encoder`, `capture`, `store`, `media` | Recording engine, from replayed |
-| `crates/voice` | Microphone noise cancellation |
-| `apps/attimo-listen` | Hears "clip that". Build with `SHERPA_LIB` set to the `lib` folder of sherpa-onnx's `win-x64-shared-MT-Release-no-tts-lib` download, then put the program, its two DLLs, the model's int8 `encoder.onnx`, `decoder.onnx`, `joiner.onnx` and `tokens.txt` in `binaries/listen` |
-| `apps/desktop`, `docs` | replayed's own app and documents, kept for reference and not used by Attimo |
+- Keeps the last 15, 30, 60 or 120 seconds with **Alt K**, or any shortcut you pick
+- Say **"clip that"** and it keeps the clip, hands free
+- Records only games, never your desktop
+- Your game, your voice and your Discord friends, each also on a track of its own
+- Built-in noise cancellation for your microphone
+- Encodes on your graphics card (NVIDIA, AMD or Intel), or on the processor if that fails
+- Sorts clips into one folder per game
+- Trim, rename, star and delete clips in the app, with undo
+- Eight colour themes
 
-Settings and the clip list are in `%LOCALAPPDATA%\attimo`. See `NOTICE.md` for what this is built on.
+| Sound | Recording |
+|---|---|
+| ![Sound settings: game, Discord, other apps, your voice and "clip that"](docs/images/sound.png) | ![Recording settings: shortcut, quality, frame rate, folder and storage](docs/images/recording.png) |
+
+## Install
+
+Get `Attimo-Setup.exe` from the [latest release](../../releases/latest).
+
+SmartScreen will warn about an unknown publisher, because Attimo isn't signed.
+**More info > Run anyway** gets past it. Only trust builds from this repo.
+
+Then open a game. When the number starts counting, press **Alt K**. To use your
+voice, turn on **Your voice** and **Say "clip that"** in Settings > Sound.
+
+## How it's built
+
+- **Games only.** It knows about 11,000 games, plus anything in a game store's
+  folder and programs you add. If it can't record the game, it records nothing
+  instead of falling back to your desktop.
+- **No injection or hooks into games.** It records the game's window through
+  Windows' own screen capture and never touches the running process. No
+  anti-cheat company has approved it, so that's a design choice, not a guarantee.
+- **Local first.** No account, cloud, updates or telemetry. "Clip that" is
+  recognised on your PC, and that listening is never saved.
+- **Your voice is optional.** Your microphone stays off until you turn on your
+  voice or "clip that", or test it.
+
+## Docs
+
+[Guide](docs/guide.md) · [Changelog](docs/changelog.md) ·
+[Building](docs/development.md) · [Issues](../../issues)
+
+## License
+
+Attimo's recording engine comes from
+[replayed](https://github.com/FisiFla/replayed). Attimo is a separate app, not
+made or supported by the replayed team. [What changed](docs/changes.md)
+
+[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), whichever you prefer.
+Third-party parts keep their own licences, listed in [NOTICE](NOTICE.md). The
+screenshots show made-up games.
