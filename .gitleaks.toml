@@ -53,7 +53,7 @@ paths = [
 ]
 
 # The vendored `muda` (the tray menu crate, patched to drop `SendInput`; see
-# `apps/desktop/src-tauri/vendor/README.md`) documents its accelerator syntax with
+# `vendor/README.md`) documents its accelerator syntax with
 # examples such as `shift+alt+KeyQ`, which the generic rule reads as a key assignment.
 # It is upstream documentation, not a credential. Only that file is allowed, so the rest of
 # `vendor/` is still scanned in full.
@@ -61,5 +61,5 @@ paths = [
 description = "Vendored muda: keyboard-shortcut examples in its docs, not credentials"
 ruleIDs = ["generic-api-key"]
 paths = [
-  '''^apps/desktop/src-tauri/vendor/muda/src/accelerator/mod\.rs$''',
+  '''^vendor/muda/src/accelerator/mod\.rs$''',
 ]

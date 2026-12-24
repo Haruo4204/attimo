@@ -1,7 +1,7 @@
 # Vendored crates
 
 Two third-party crates live here as patched copies, wired in with `[patch.crates-io]` in
-`../Cargo.toml`. Nothing else is vendored.
+`../apps/attimo/Cargo.toml`. Nothing else is vendored.
 
 | Directory | Upstream | Patch (applied with `patch -p1`) |
 | --- | --- | --- |
@@ -62,17 +62,17 @@ The licences are kept: `tao/LICENSE` (Apache-2.0), `muda/LICENSE-APACHE` and `mu
 ## Re-vendoring on an upgrade
 
 Do this when `tauri` / `tauri-runtime-wry` needs a newer `tao`, or `muda` has to move, or an
-advisory lands on either crate (Dependabot will not tell you).
+advisory lands on either crate .
 
 1. Bump the dependency that pulls the new version in, with the patches out of the way:
-   comment out `[patch.crates-io]` in `apps/desktop/src-tauri/Cargo.toml`, then
+   comment out `[patch.crates-io]` in `apps/attimo/Cargo.toml`, then
    `cargo update -p tauri` (or whichever crate) and note the new `tao` / `muda` versions in
    `Cargo.lock`.
 2. Replace the copies with the pristine sources of exactly those versions, from
    `~/.cargo/registry/src/*/tao-<ver>` (or `cargo download` / `cargo vendor` into a scratch
    directory):
    ```sh
-   cd apps/desktop/src-tauri
+   # from the repository's root
    rm -rf vendor/tao vendor/muda
    cp -R ~/.cargo/registry/src/*/tao-<ver>  vendor/tao
    cp -R ~/.cargo/registry/src/*/muda-<ver> vendor/muda
@@ -82,9 +82,9 @@ advisory lands on either crate (Dependabot will not tell you).
    file** (`diff -u` between the pristine tree and the vendored one, paths `a/` and `b/`), with the
    new version in its name, so `scripts/patches/` stays the record of what differs from upstream:
    ```sh
-   (cd vendor/tao  && patch -p1 < ../../../../../scripts/patches/tao-<ver>-no-sendinput.patch)
-   (cd vendor/tao  && patch -p1 < ../../../../../scripts/patches/tao-<ver>-dependencies.patch)
-   (cd vendor/muda && patch -p1 < ../../../../../scripts/patches/muda-<ver>-no-sendinput.patch)
+   (cd vendor/tao  && patch -p1 < ../../scripts/patches/tao-<ver>-no-sendinput.patch)
+   (cd vendor/tao  && patch -p1 < ../../scripts/patches/tao-<ver>-dependencies.patch)
+   (cd vendor/muda && patch -p1 < ../../scripts/patches/muda-<ver>-no-sendinput.patch)
    ```
    Then `grep -rni sendinput vendor/` must show only the `// replayed:` comments. Also look for
    *new* synthesis in the release notes and diff (`keybd_event`, `mouse_event`, `SendInput`

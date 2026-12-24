@@ -234,11 +234,14 @@ type Shared<'a> = State<'a, Arc<App>>;
 
 #[tauri::command(async)]
 fn get_settings(app: Shared) -> Settings {
-    lock(&app.settings).clone()
+    // Windows' own list is what decides, and it can change outside Attimo.
+    Settings { start_with_windows: starts_with_windows(), ..lock(&app.settings).clone() }
 }
 
 #[tauri::command(async)]
 fn set_settings(handle: AppHandle, app: Shared, new: Settings) -> Answer<Settings> {
+    // Compared with what the window was shown, so that only its switch changes the entry.
+    lock(&app.settings).start_with_windows = starts_with_windows();
     say(change_settings(&handle, &app, new))
 }
 
@@ -688,6 +691,13 @@ fn record_test(app: &Arc<App>) -> Result<check::Report> {
     })
 }
 
+fn starts_with_windows() -> bool {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    // SAFETY: static names, and no buffer: only whether the entry exists is asked.
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), w!("attimo"), RRF_RT_REG_SZ, None, None, None) }.is_ok()
+}
+
 fn start_with_windows(on: bool) -> Result<()> {
     use windows::core::{w, HSTRING};
     use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
@@ -840,7 +850,7 @@ fn main() -> Result<()> {
     }
     let data = settings::data_dir()?;
     log_to(&data);
-    let settings = Settings::load(&data.join("settings.json"));
+    let settings = Settings { start_with_windows: starts_with_windows(), ..Settings::load(&data.join("settings.json")) };
     let app = Arc::new(App {
         data,
         settings: Mutex::new(settings),

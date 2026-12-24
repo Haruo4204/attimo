@@ -20,8 +20,14 @@ is kept in this repository.
 - A length for each save
 - Encoding on the processor when no graphics card works
 
-**Still here, but not part of Attimo**
+**Removed**
 
-`apps/desktop`, the other files in `docs`, and the front page's `CHANGELOG.md`,
-`CONTRIBUTING.md`, `SECURITY.md` and `config.example.toml` describe replayed's
-own app. They stay because its code and scripts refer to them.
+replayed's own desktop app, its documents, workflows and release scripts. They
+are in this repository's history and in
+[the original project](https://github.com/FisiFla/replayed).
+
+**Still here from replayed**
+
+`apps/replayed-cli`, `xtask` and `config.example.toml`: the engine's command line,
+build tool and test settings. Some comments in the engine still mention documents
+that were removed.

@@ -144,26 +144,16 @@ const BANNED_DEPENDENCIES: &[&str] = &[
 
 /// The dependency graphs that may contain an HTTP client, and why.
 ///
-/// **One entry, and it is the updater.** The desktop shell's graph holds `reqwest` because
-/// `tauri` depends on it (which is why `deny.toml` cannot ban it) and because
-/// `tauri-plugin-updater` does: the one thing in this tree that talks to the internet, and
-/// it does so only when the user presses "Check for updates", it asks one fixed GitHub URL,
-/// and every artifact it downloads is verified against the minisign public key pinned in
-/// `apps/desktop/src-tauri/tauri.conf.json` before it is installed.
-///
-/// Every other graph — the core crates, the CLI, xtask — must stay free of HTTP clients.
-/// The engine that records the screen does not talk to the internet, and a graph that
-/// grew a client would be a capability nobody chose on purpose.
+/// One entry: tauri's lock file names an HTTP client for mobile builds, which the Windows program
+/// does not contain. The engine that records the screen does not talk to the internet, and a graph
+/// that grew a client would be a capability nobody chose on purpose.
 const GRAPH_EXEMPT: &[(&str, &str)] = &[
     (
         "apps/attimo/Cargo.lock",
         "tauri names one for its mobile builds only; `cargo tree --target \
          x86_64-pc-windows-msvc -i reqwest` finds none in the program that is built",
-    ),(
-    "apps/desktop/src-tauri/Cargo.lock",
-    "the desktop shell, for the updater: the one thing here that talks to the internet, \
-     and only when the user asks it to",
-)];
+    ),
+];
 
 #[test]
 fn no_capability_to_reach_off_this_machine_is_used_outside_its_exemptions() {
@@ -254,9 +244,7 @@ fn no_http_client_is_a_dependency() {
 
     assert!(
         graphs.is_empty(),
-        "a dependency graph holds an HTTP client ({graphs:?}); the only graph allowed to \
-         hold one is the desktop shell's, because the updater plugin is in it — and the \
-         updater talks to the internet only when the user asks it to"
+        "a dependency graph holds an HTTP client ({graphs:?}); none but tauri's may name one"
     );
 }
 

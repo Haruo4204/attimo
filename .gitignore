@@ -21,11 +21,6 @@ build/
 .vite/
 *.tsbuildinfo
 .eslintcache
-# The desktop app's two generated directories. The patterns above already match them at any
-# depth; they are named here so that `apps/desktop/` cannot be committed by accident by
-# someone reading this file and concluding only the repository root is covered.
-apps/desktop/node_modules/
-apps/desktop/dist/
 # Playwright's own output directories, in case a future run adds a @playwright/test config
 # beside the `npm run shots` script (whose screenshots and browser download already live
 # under the ignored target/).
@@ -49,7 +44,7 @@ binaries/
 **/binaries/*
 !**/binaries/.gitkeep
 # ...with one exception, and it is not the binaries themselves. Tauri's
-# `bundle.resources` (apps/desktop/src-tauri/tauri.conf.json) maps this very directory
+# `bundle.resources` (apps/attimo/tauri.conf.json) maps this very directory
 # into the installer, and `tauri-build` refuses to compile when a mapped resource path
 # does not exist -- so the *directory* has to be present in a fresh clone or the desktop
 # crate cannot build at all. A resident `.gitkeep` is what makes it present. The two rules
@@ -75,7 +70,6 @@ ffprobe.exe
 # Never commit media: captures, ring-buffer scratch files, clips, thumbnails.
 recordings/
 clips/
-!apps/desktop/src-tauri/src/commands/clips/
 captures/
 thumbnails/
 scratch/
