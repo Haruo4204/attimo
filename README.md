@@ -69,5 +69,5 @@ Attimo's recording engine comes from
 made or supported by the replayed team. [What changed](docs/changes.md)
 
 [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), whichever you prefer.
-Third-party parts keep their own licences, listed in [NOTICE](NOTICE.md). The
-screenshots show made-up games.
+Third-party parts keep their own licences, listed in [NOTICE](NOTICE.md) with
+[the full texts](apps/attimo/licenses). The screenshots show made-up games.

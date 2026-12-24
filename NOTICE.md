@@ -15,3 +15,7 @@ Attimo is built on open-source work. Each part keeps its own licence.
 | Pixelify Sans, Hanken Grotesk | Google Fonts, as used in Chez Haruo | SIL OFL 1.1 | Unchanged (`apps/attimo/ui/fonts`, `icons/notice.ttf`) |
 
 Written for Attimo: `apps/attimo`, `apps/attimo-listen`, `crates/voice`, `crates/recorder/src/games.rs`, `crates/capture/src/windows_list.rs`.
+
+The full licence texts are in `apps/attimo/licenses`, or `licenses` in the installed app.
+
+FFmpeg is version `n9.0.2-17-g2a571b6068`. Its source is at [FFmpeg commit 2a571b6068](https://github.com/FFmpeg/FFmpeg/commit/2a571b6068), and the scripts that built it are at [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). You can replace `ffmpeg.exe` and `ffprobe.exe` with your own build.
