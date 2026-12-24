@@ -15,12 +15,30 @@ pub struct CaptureTarget {
     /// A window title to capture instead of a whole monitor. Matched case-insensitively
     /// ([`pick_window`]); `None` captures the monitor.
     pub window: Option<String>,
+    /// The detected game's own window. When set it is the only thing captured.
+    pub game: Option<GameWindow>,
+}
+
+/// One window of one process. Both are checked again before capture starts, because Windows
+/// reuses window handles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GameWindow {
+    pub hwnd: isize,
+    pub pid: u32,
 }
 
 impl CaptureTarget {
     /// Whether this is the primary monitor, i.e. what a configuration without `[capture]` gets.
     pub fn is_default(&self) -> bool {
-        self.monitor == 0 && self.window.is_none()
+        self.monitor == 0 && self.window.is_none() && self.game.is_none()
+    }
+
+    /// The detected game's window.
+    pub fn game(window: GameWindow) -> Self {
+        Self {
+            game: Some(window),
+            ..Self::default()
+        }
     }
 
     /// Build from the config strings: an empty or whitespace-only window means "no window".
@@ -29,6 +47,7 @@ impl CaptureTarget {
         Self {
             monitor,
             window: (!window.is_empty()).then(|| window.to_string()),
+            game: None,
         }
     }
 }

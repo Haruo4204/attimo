@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Attimo</title>
+<link rel="stylesheet" href="layout.css">
+<body>
+<header data-tauri-drag-region>
+  <a class="q" id="back" href="#home" aria-label="Back" data-icon="back" hidden></a>
+  <span id="logo" data-icon="logo" data-tauri-drag-region></span>
+  <h1 id="where" data-tauri-drag-region>attimo</h1>
+  <a class="q" id="gear" href="#settings" aria-label="Settings" title="Settings" data-icon="gear"></a>
+  <button class="q" id="winMin" aria-label="Minimise" data-icon="min"></button>
+  <button class="q" id="winClose" aria-label="Close to tray" data-icon="close"></button>
+</header>
+
+<main id="home" hidden>
+  <div class="hero"><div id="big"></div><p id="sub" role="status"></p><a id="mute" href="#settings/Sound" hidden>Your voice is off</a></div>
+  <div id="blocks" aria-hidden="true"></div>
+  <div id="lengths"></div>
+  <button class="key big" id="keep" disabled><span id="keepText">Keep</span><span id="hint"></span></button>
+  <a id="more" href="#clips"><span>Clips <i id="count"></i></span><span data-icon="next"></span></a>
+  <section id="latest" aria-label="Latest clips"></section>
+</main>
+
+<main id="clips" hidden>
+  <div class="find"><input id="search" aria-label="Search clips" placeholder="Find"><select id="game" aria-label="Game"></select></div>
+  <div id="rows"></div>
+</main>
+
+<main id="clip" hidden>
+  <video id="video" preload="auto"></video>
+  <div class="cut"><div class="track" id="track" aria-hidden="true"></div><input id="seek" type="range" aria-label="Position in clip" min="0" max="1" step="0.05" value="0"></div>
+  <div class="play"><button class="key" id="play" aria-label="Play"></button><span id="time"></span><button class="key" id="start">Start here</button><button class="key" id="end">End here</button></div>
+  <h2 id="title" role="textbox" aria-label="Clip name" title="Select to rename" tabindex="0" spellcheck="false"></h2>
+  <p id="range"></p>
+  <button class="key big" id="trim" hidden>Save trimmed copy</button>
+  <div class="tools">
+    <button class="q" id="star" aria-label="Never delete this clip automatically" title="Never delete this clip automatically" data-icon="star"></button>
+    <button class="q" id="folder" aria-label="Show in folder" title="Show in folder" data-icon="folder"></button>
+    <button class="q" id="trash" aria-label="Delete clip" title="Delete clip" data-icon="trash"></button>
+  </div>
+</main>
+
+<main id="settings" hidden><div id="tabs"></div><div id="pages"></div></main>
+
+<div id="toast" role="status" hidden><span id="toastText"></span><button id="toastButton"></button></div>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

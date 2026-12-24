@@ -118,6 +118,9 @@ pub struct WatchedGame {
     /// Omitted for watches that use the recorder's global settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capture: Option<CaptureProfile>,
+    /// The running instance a detector found: its process id and window handle. Never configured.
+    #[serde(skip)]
+    pub instance: Option<(u32, isize)>,
 }
 
 impl WatchedGame {
@@ -128,6 +131,7 @@ impl WatchedGame {
             exe: exe.into(),
             signal: Signal::Process,
             capture: None,
+            instance: None,
         }
     }
 
@@ -138,6 +142,7 @@ impl WatchedGame {
             exe: exe.into(),
             signal: Signal::LiveClientApi,
             capture: None,
+            instance: None,
         }
     }
 
@@ -1051,6 +1056,7 @@ impl WatchHandle {
     fn shutdown(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
             // A poll in flight finishes (bounded by its own syscall); the join makes "stopped" real.
             let _ = thread.join();
         }
@@ -1061,6 +1067,40 @@ impl Drop for WatchHandle {
     fn drop(&mut self) {
         self.shutdown();
     }
+}
+
+/// Run `poll` every `interval` on a thread of its own and send what it returns to `sink`, until
+/// the handle is dropped. The thread is parked between polls.
+pub fn spawn_poll(
+    interval: Duration,
+    sink: PresenceSink,
+    mut poll: impl FnMut() -> Vec<PresenceChange> + Send + 'static,
+) -> Result<WatchHandle> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&stop);
+    let thread = std::thread::Builder::new()
+        .name("game-watch".to_string())
+        .spawn(move || {
+            while !flag.load(Ordering::SeqCst) {
+                for change in poll() {
+                    if sink.send(change).is_err() {
+                        return;
+                    }
+                }
+                std::thread::park_timeout(interval);
+            }
+        })
+        .map_err(|e| anyhow!("spawning the game watcher thread: {e}"))?;
+    Ok(WatchHandle {
+        stop,
+        thread: Some(thread),
+    })
+}
+
+/// Every running process as `(image name, process id)`, from one snapshot.
+#[cfg(windows)]
+pub fn running_processes() -> Result<Vec<(String, u32)>> {
+    processes(|name, pid, _| (name, pid))
 }
 
 /// Start watching on a thread of its own.

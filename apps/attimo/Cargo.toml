@@ -1,0 +1,50 @@
+[package]
+name = "attimo"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Lightweight game instant replay for Windows"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+replayed-capture = { path = "../../crates/capture" }
+replayed-events = { path = "../../crates/events" }
+replayed-media = { path = "../../crates/media" }
+replayed-recorder = { path = "../../crates/recorder" }
+replayed-store = { path = "../../crates/store" }
+replayed-voice = { path = "../../crates/voice" }
+windows = { version = "0.62", features = [
+    "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Security", "Win32_System_Performance",
+    "Win32_System_Com", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+# Patched so nothing in the app can synthesise key presses (vendor/README.md): anti-cheat safe.
+[patch.crates-io]
+tao = { path = "../../vendor/tao" }
+muda = { path = "../../vendor/muda" }
+
+# The tests speak to the listener with Windows' own voices.
+[dev-dependencies]
+windows = { version = "0.62", features = ["Win32_Media_Speech"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+strip = true
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

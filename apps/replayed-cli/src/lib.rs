@@ -419,6 +419,7 @@ pub fn run_buffer_with_shutdown(opts: BufferOptions, shutdown: &Shutdown) -> Res
             mic,
             games: games.clone(),
             game: None,
+            ..Default::default()
         },
     )?;
 

@@ -96,6 +96,7 @@ pub mod config;
 pub mod config_schema;
 pub mod event_driver;
 pub mod fps;
+pub mod games;
 pub mod index;
 pub mod lock;
 mod matches;
@@ -273,6 +274,12 @@ pub struct RecorderOptions {
     pub games: GamesSection,
     /// The game a driver detected, written into the `sessions` row; `None` for a person-started recording.
     pub game: Option<String>,
+    /// The game detector. When set, it alone decides what is recorded and `games` is not read.
+    pub detector: Option<Arc<games::GameDetector>>,
+    /// Live microphone settings (noise cancellation, volume) and its level.
+    pub mic_controls: Option<Arc<replayed_voice::Controls>>,
+    /// Live game-audio volume and level.
+    pub game_controls: Option<Arc<replayed_voice::Controls>>,
     /// A test hook: the recording starts that must fail (see [`FailStarts`]).
     ///
     /// The field does not exist outside this crate's own tests, so a front-end cannot set it.
@@ -1101,7 +1108,10 @@ impl Recorder {
                 "capture.output_device cannot contain control characters"
             );
         }
-        let presence = if presence.is_none() && opts.games.watching() {
+        let presence = if let (None, Some(detector)) = (&presence, &opts.detector) {
+            let (sink, changes) = mpsc::channel();
+            Some((changes, Some(detector.start(sink)?)))
+        } else if presence.is_none() && opts.games.watching() {
             let (sink, changes) = mpsc::channel();
             Some((changes, opts.games.start(sink)?))
         } else {
@@ -1322,11 +1332,20 @@ impl Recorder {
         &self,
         expected_run: Option<u64>,
     ) -> Result<impl FnOnce() -> Result<RecordedClip> + Send + 'static> {
+        self.request_clip_in(expected_run, ClipWindow::default())
+    }
+
+    /// [`Recorder::request_clip_now`] with the clip's own length, up to what the buffer holds.
+    pub fn request_clip_in(
+        &self,
+        expected_run: Option<u64>,
+        window: ClipWindow,
+    ) -> Result<impl FnOnce() -> Result<RecordedClip> + Send + 'static> {
         let sender = self.manual_sender(expected_run)?;
         let answer = Self::submit_clip(
             &sender,
             ClipReason::Manual,
-            ClipWindow::default(),
+            window,
             Some(self.media_now_ms()),
         )?;
         let budget = self.clip_budget;
@@ -1871,6 +1890,9 @@ impl Prepared {
         if self.opts.mic.force_mono {
             mic = mic.map(replayed_capture::wasapi_mic::force_mono);
         }
+        if let Some(controls) = &self.opts.mic_controls {
+            mic = mic.map(|mic| replayed_voice::process(mic, Arc::clone(controls)));
+        }
         let microphone = mic.is_some();
 
         // Only now create the capture backend: the rawvideo pipe is declared from its frame geometry
@@ -1885,7 +1907,6 @@ impl Prepared {
         let (mut capture, mut audio) = build_sources(
             cfg.sources,
             &cfg.capture,
-            &self.opts.games.watch,
             watched,
             cfg.encode.fps,
             game_audio,
@@ -1894,6 +1915,9 @@ impl Prepared {
         #[cfg(test)]
         if let Some(fake) = self.opts.audio_backends.take_game_audio() {
             audio = Some(fake);
+        }
+        if let Some(controls) = &self.opts.game_controls {
+            audio = audio.map(|audio| replayed_voice::process(audio, Arc::clone(controls)));
         }
         // The test hook's capture backend, in place of the sources' own.
         #[cfg(test)]
@@ -2438,6 +2462,9 @@ fn spawn_supervisor(
                             starts.clear();
                             record_boundary(&commands, boundary);
                             running = Some((game, active));
+                        } else if prepared.opts.detector.is_some() && restarts < SUPERVISOR_MAX_RESTARTS {
+                            // Often passing: a microphone still waking up, a window mid-change.
+                            restart_due = Some(Instant::now() + SUPERVISOR_RESTART_BACKOFF);
                         }
                     }
                 }
@@ -3217,12 +3244,27 @@ impl Drop for RunningGuard {
 
 /// Several clips can finish post-roll on the same segment, in the same millisecond.
 /// Claim each name atomically before ffmpeg opens it for overwrite on the splice thread.
-fn reserve_clip(dir: &Path, stamp: u64) -> Result<PathBuf> {
+fn local_stamp(fallback_ms: u64) -> String {
+    #[cfg(windows)]
+    {
+        let _ = fallback_ms;
+        replayed_capture::windows_list::local_time_stamp()
+    }
+    #[cfg(not(windows))]
+    fallback_ms.to_string()
+}
+
+fn reserve_clip(root: &Path, folder: Option<&str>, stamp: u64) -> Result<PathBuf> {
+    // `<clips>/<game>/<game> 2026-12-24 18-44-03.mp4`, or `clip-<ms>` without a game.
+    let (dir, name) = match folder {
+        Some(folder) => (root.join(folder), format!("{folder} {}", local_stamp(stamp))),
+        None => (root.to_path_buf(), format!("clip-{stamp}")),
+    };
     for attempt in 1..=100 {
         let path = if attempt == 1 {
-            dir.join(format!("clip-{stamp}.mp4"))
+            dir.join(format!("{name}.mp4"))
         } else {
-            dir.join(format!("clip-{stamp}-{attempt}.mp4"))
+            dir.join(format!("{name}-{attempt}.mp4"))
         };
         match std::fs::File::create_new(&path) {
             Ok(_) => return Ok(path),
@@ -4172,6 +4214,14 @@ impl Engine {
             .map(|event| (event.kind.as_tag().to_string(), at_ms));
 
         let clips_dir = self.ledger.clips_dir().to_path_buf();
+        // Each game's clips go in a folder of its own.
+        let folder = self
+            .store
+            .get_session(self.session)
+            .ok()
+            .flatten()
+            .and_then(|session| session.game)
+            .map(|game| games::folder_name(&game));
         let stamp = unix_millis();
         let bin = self.ledger.bin().clone();
         let encoder = self.encoder_name.clone();
@@ -4180,7 +4230,11 @@ impl Engine {
         let worker = std::thread::Builder::new()
             .name("replayed-splice".to_string())
             .spawn(move || {
-                let out = reserve_clip(&clips_dir, stamp)?;
+                if let Some(folder) = &folder {
+                    std::fs::create_dir_all(clips_dir.join(folder))
+                        .context("creating the game's clips folder")?;
+                }
+                let out = reserve_clip(&clips_dir, folder.as_deref(), stamp)?;
                 splice_clip(bin, source, out, encoder, events, trigger, started_at_ms)
             })
             .context("spawning the clip's splice thread")?;
@@ -4749,7 +4803,21 @@ fn resolve_encoder(
             bail!("--dev-software-encoder requires building with `--features test-encoders`");
         }
     }
-    Ok((codec, Some(select_vendor(bin, &encode.vendor, codec)?)))
+    if encode.vendor != "software" {
+        match select_vendor(bin, &encode.vendor, codec) {
+            Ok(vendor) => return Ok((codec, Some(vendor))),
+            // A vendor named in the settings is an instruction; only "auto" may fall back.
+            Err(err) if encode.vendor != "auto" => return Err(err),
+            Err(err) => tracing::warn!(
+                "no graphics card encoder works here, so the processor will encode the video. \
+                 This costs game performance. {err:#}"
+            ),
+        }
+    }
+    replayed_media::smoke_test_encoder(bin, replayed_encoder::SOFTWARE_ENCODER).map_err(|why| {
+        anyhow::anyhow!("no hardware encoder is available and the software encoder failed: {why}")
+    })?;
+    Ok((VideoCodec::H264, None))
 }
 
 /// Log the rate decision; this line is a deliverable, not a debug aid.
@@ -4904,7 +4972,6 @@ fn application_backend(
 fn build_sources(
     sources: Sources,
     capture_section: &CaptureSection,
-    watch: &[WatchedGame],
     selected: Option<&WatchedGame>,
     fps: u32,
     game_audio: bool,
@@ -4917,20 +4984,19 @@ fn build_sources(
                 height: STUB_CAPTURE_SIZE.1,
                 fps,
             };
-            let capture = default_video_backend(stub, &capture_section.target())?;
+            // Only a detected game's window is ever captured: there is no monitor or desktop
+            // recording to fall back to.
+            let (pid, hwnd) = selected
+                .and_then(|game| game.instance)
+                .context("no running game was detected, and nothing else is ever recorded")?;
+            let window = replayed_capture::target::GameWindow { hwnd, pid };
+            let capture = default_video_backend(
+                stub,
+                &replayed_capture::target::CaptureTarget::game(window),
+            )?;
             let audio: Option<Box<dyn AudioBackend>> = if game_audio {
-                // A game-triggered recording is bound to that profile. During manual
-                // recording the snapshot must resolve to just one watched game tree.
-                let (allowed, mut excluded): (Vec<_>, Vec<_>) = watch
-                    .iter()
-                    .map(|game| game.file_name().to_owned())
-                    .partition(|exe| {
-                        selected.is_none_or(|game| game.file_name().eq_ignore_ascii_case(exe))
-                    });
-                if !capture_section.application_audio.is_empty() {
-                    excluded.push(capture_section.application_audio.clone());
-                }
-                let find = process_finder(allowed, excluded);
+                // The game's own process tree, by the id the detector found.
+                let find: replayed_capture::GameFinder = Box::new(move || Some(pid));
                 Some(game_audio_backend(
                     AudioFormat::default(),
                     capture_section.game_audio,
@@ -4987,6 +5053,14 @@ fn build_encode_config(
             scratch_dir.to_path_buf(),
         ),
         // `None` only for `dev_software_encoder`, reachable only from a build with the software encoder (see [`resolve_encoder`]).
+        None if !cfg.dev_software_encoder => EncodeConfig::software(
+            native_size,
+            output_size,
+            cfg.encode.fps,
+            cfg.encode.bitrate_kbps,
+            segment_ms,
+            scratch_dir.to_path_buf(),
+        ),
         None => {
             #[cfg(any(test, feature = "test-encoders"))]
             {

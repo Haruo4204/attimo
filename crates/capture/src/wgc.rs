@@ -1507,6 +1507,12 @@ fn winrt_device(device: &ID3D11Device) -> Result<IDirect3DDevice> {
 /// A window uses `IGraphicsCaptureItemInterop::CreateForWindow` only. Neither monitor route has
 /// been executed on Windows.
 fn create_capture_item(target: &CaptureTarget) -> Result<GraphicsCaptureItem> {
+    if let Some(game) = target.game {
+        if !crate::windows_list::is_alive(game) {
+            bail!("the game's window has closed");
+        }
+        return create_item_for_window(HWND(game.hwnd as *mut core::ffi::c_void));
+    }
     if let Some(title) = &target.window {
         let candidates = visible_windows();
         let hwnd = pick_window(&candidates, title)?;

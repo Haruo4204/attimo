@@ -403,6 +403,17 @@ fn orphan_clips(clips_dir: &Path, rows: &[Clip]) -> Vec<(PathBuf, u64)> {
     };
     for entry in entries.flatten() {
         let path = entry.path();
+        // Clips are sorted into one folder per game.
+        if path.is_dir() {
+            orphans.extend(std::fs::read_dir(&path).into_iter().flatten().flatten().filter_map(
+                |entry| {
+                    let path = entry.path();
+                    let bytes = entry.metadata().ok().filter(|meta| meta.is_file())?.len();
+                    (!named.contains(path.as_path())).then_some((path, bytes))
+                },
+            ));
+            continue;
+        }
         if !path.is_file() || named.contains(path.as_path()) {
             continue;
         }

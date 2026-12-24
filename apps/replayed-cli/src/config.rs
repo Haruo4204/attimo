@@ -305,14 +305,10 @@ gsi_port = 45671
     }
 
     #[test]
-    fn rejects_a_software_encoder_request() {
+    fn rejects_an_unknown_encoder() {
         let text = include_str!("../../../config.example.toml")
-            .replace("vendor = \"auto\"", "vendor = \"software\"");
-        let err = Config::from_toml(&text).unwrap_err();
-        assert!(
-            err.to_string().contains("software"),
-            "must explain that CPU encoding is not available: {err}"
-        );
+            .replace("vendor = \"auto\"", "vendor = \"x264\"");
+        assert!(Config::from_toml(&text).unwrap_err().to_string().contains("x264"));
     }
 
     /// `audio.codec` and `audio.source` have one implemented value each, and anything else must

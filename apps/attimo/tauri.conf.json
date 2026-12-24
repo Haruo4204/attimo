@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Attimo",
+  "mainBinaryName": "attimo",
+  "version": "0.1.0",
+  "identifier": "app.attimo.replay",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' asset: http://asset.localhost; media-src 'self' asset: http://asset.localhost blob:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "assetProtocol": { "enable": true, "scope": [] }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
+    "resources": { "../../binaries/": "binaries/", "../../LICENSE-MIT": "LICENSE-MIT.txt", "../../LICENSE-APACHE": "LICENSE-APACHE.txt", "../../NOTICE.md": "NOTICE.md" },
+    "category": "Video",
+    "shortDescription": "Game instant replay",
+    "windows": { "webviewInstallMode": { "type": "skip" }, "nsis": { "installMode": "currentUser" } }
+  }
+}

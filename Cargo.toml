@@ -9,16 +9,12 @@ members = [
     "crates/media",
     "crates/events",
     "crates/store",
+    "crates/voice",
     "apps/replayed-cli",
     "xtask",
 ]
-# The Phase 2 desktop shell is a workspace of its own, and deliberately not a member:
-# `tauri::generate_context!` reads `src-tauri/tauri.conf.json` at compile time and fails
-# when the frontend it names (`apps/desktop/dist`) has not been built, so membership would
-# make every `cargo test --workspace` depend on a `npm run build` having run first. It is
-# excluded rather than merely left out, so that widening `members` to `apps/*` later
-# cannot pull it in by accident. Run its tests from `apps/desktop/src-tauri`.
-exclude = ["apps/desktop/src-tauri"]
+# The app is a workspace of its own, with its own profile and patched window crates.
+exclude = ["apps/attimo", "apps/attimo-listen", "vendor"]
 
 [workspace.package]
 version = "0.3.0-rc.1"
@@ -50,6 +46,7 @@ replayed-replay  = { path = "crates/replay" }
 replayed-media   = { path = "crates/media" }
 replayed-events  = { path = "crates/events" }
 replayed-store   = { path = "crates/store" }
+replayed-voice   = { path = "crates/voice" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -66,4 +63,18 @@ opt-level = 3
 [profile.dev.package.crypto-bigint]
 opt-level = 3
 [profile.dev.package.rsa]
+opt-level = 3
+
+# The neural noise model is unusably slow unoptimised; keep its kernels fast in debug builds too.
+[profile.dev.package.tract-core]
+opt-level = 3
+[profile.dev.package.tract-linalg]
+opt-level = 3
+[profile.dev.package.tract-data]
+opt-level = 3
+[profile.dev.package.deep_filter]
+opt-level = 3
+[profile.dev.package.ndarray]
+opt-level = 3
+[profile.dev.package.rustfft]
 opt-level = 3

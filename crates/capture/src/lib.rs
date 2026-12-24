@@ -14,6 +14,8 @@ use std::sync::{Condvar, Mutex};
 pub mod platform;
 pub mod stub;
 pub mod target;
+#[cfg(windows)]
+pub mod windows_list;
 
 // What the video backend decides about a capture that is not going to plan (a resize, a quiet
 // target, a lost device). Platform-free so it is tested on every host; only the Windows backend

@@ -731,7 +731,6 @@ output_size = \"\"
             ),
             ("buffer.post_seconds", |s| s.buffer.post_seconds = 0),
             ("encode.fps", |s| s.encode.fps = 0),
-            ("encode.vendor", |s| s.encode.vendor = "software".into()),
             ("encode.vendor", |s| s.encode.vendor = "bogus".into()),
         ] {
             let mut sections = example_sections();
@@ -832,13 +831,8 @@ pub fn validate(
     storage: &StorageSection,
 ) -> Result<()> {
     use anyhow::bail;
-    // Fail closed: there is no CPU encoder to fall back to.
     match encode.vendor.as_str() {
-        "auto" | "nvenc" | "qsv" | "amf" => {}
-        "software" => bail!(
-            "encode.vendor = \"software\" is not supported: replayed requires a GPU hardware \
-             encoder (nvenc, qsv or amf) so that capturing does not cost game performance"
-        ),
+        "auto" | "nvenc" | "qsv" | "amf" | "software" => {}
         other => bail!("unknown encode.vendor: {other}"),
     }
     if buffer.segment_time == 0 {

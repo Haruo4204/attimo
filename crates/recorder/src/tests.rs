@@ -929,6 +929,9 @@ fn options(mode: RecordingMode, mic: bool) -> RecorderOptions {
         },
         games: GamesSection::default(),
         game: None,
+        detector: None,
+        mic_controls: None,
+        game_controls: None,
         fail_starts: FailStarts::default(),
         audio_backends: AudioBackendOverrides::default(),
         panic_engines: PanicEngines::default(),
@@ -2610,9 +2613,9 @@ fn slow_splice_wrapper(real_ffmpeg: &Path, delay: Duration) -> PathBuf {
 #[test]
 fn two_clips_cut_in_the_same_millisecond_cannot_overwrite_each_other() {
     let dir = tempfile::tempdir().unwrap();
-    let first = reserve_clip(dir.path(), 42).unwrap();
+    let first = reserve_clip(dir.path(), None, 42).unwrap();
     std::fs::write(&first, b"saved").unwrap();
-    let second = reserve_clip(dir.path(), 42).unwrap();
+    let second = reserve_clip(dir.path(), None, 42).unwrap();
     assert_ne!(first, second);
     assert!(second.is_file());
     assert_eq!(std::fs::read(first).unwrap(), b"saved");

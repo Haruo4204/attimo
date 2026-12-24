@@ -20,6 +20,7 @@ replayed-encoder = { path = "../encoder" }
 replayed-replay  = { path = "../replay" }
 replayed-media   = { path = "../media" }
 replayed-events  = { path = "../events" }
+replayed-voice.workspace = true
 replayed-store   = { path = "../store" }
 
 [features]
@@ -35,6 +36,7 @@ tempfile.workspace = true
 # read it back out of the database. Test-only: this crate stores payloads, and rendering one
 # is the events crate's business.
 serde_json.workspace = true
+tracing-subscriber.workspace = true
 # Enables `EncodeConfig::for_tests_software` for this package's TEST builds only: dev
 # dependencies are not built for `cargo build`, so the shipping path keeps no CPU
 # fallback (that guard is this package's own `test-encoders` feature, which stays opt-in).
@@ -42,6 +44,9 @@ serde_json.workspace = true
 # software encoder path without a `cfg` gate that the suite's command line
 # (`--features replayed-encoder/test-encoders`) would compile away.
 replayed-encoder = { path = "../encoder", features = ["test-encoders"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_UI_WindowsAndMessaging"] }
 
 [lints]
 workspace = true

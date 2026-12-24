@@ -154,7 +154,12 @@ const BANNED_DEPENDENCIES: &[&str] = &[
 /// Every other graph — the core crates, the CLI, xtask — must stay free of HTTP clients.
 /// The engine that records the screen does not talk to the internet, and a graph that
 /// grew a client would be a capability nobody chose on purpose.
-const GRAPH_EXEMPT: &[(&str, &str)] = &[(
+const GRAPH_EXEMPT: &[(&str, &str)] = &[
+    (
+        "apps/attimo/Cargo.lock",
+        "tauri names one for its mobile builds only; `cargo tree --target \
+         x86_64-pc-windows-msvc -i reqwest` finds none in the program that is built",
+    ),(
     "apps/desktop/src-tauri/Cargo.lock",
     "the desktop shell, for the updater: the one thing here that talks to the internet, \
      and only when the user asks it to",

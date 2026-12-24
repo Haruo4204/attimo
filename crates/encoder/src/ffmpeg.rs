@@ -453,6 +453,10 @@ fn rate_control_mode_args(encoder: &str, mode: RateControl) -> Vec<String> {
         (EncoderFamily::Amf, RateControl::Quality) => ("-rc", "cqp"),
         // x264's default CRF is 23 and x265's is 28; passing them says the same thing ffmpeg
         // would have done, in a form a reader can see.
+        // Without a mode, Media Foundation ignores the requested rate.
+        (EncoderFamily::Software, _) if encoder == crate::SOFTWARE_ENCODER => {
+            ("-rate_control", "pc_vbr")
+        }
         (EncoderFamily::Software, RateControl::Quality) => {
             let crf = if encoder.contains("265") { "28" } else { "23" };
             return vec!["-crf".to_string(), crf.to_string()];

@@ -74,8 +74,11 @@ impl VideoCodec {
     }
 }
 
-/// GPU encoder vendors. There is deliberately no software variant: a silent CPU fallback is
-/// not allowed.
+/// Windows' own H.264 encoder, through ffmpeg's Media Foundation wrapper: part of the system, so
+/// nothing GPL-licensed has to ship for machines without a usable graphics card encoder.
+pub const SOFTWARE_ENCODER: &str = "h264_mf";
+
+/// GPU encoder vendors. The processor is not one of them: see [`EncodeConfig::software`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Vendor {
     Nvenc,
@@ -864,6 +867,37 @@ impl EncodeConfig {
             rate_control: RateControl::default(),
             // The encoder's own default preset.
             preset: String::new(),
+        }
+    }
+
+    /// The processor-only fallback ([`SOFTWARE_ENCODER`]). Taller pictures than 1080 lines are
+    /// scaled down to it unless a size was asked for: the game needs the processor more.
+    pub fn software(
+        source_size: (u32, u32),
+        output_size: (u32, u32),
+        fps: u32,
+        bitrate_kbps: u32,
+        segment_ms: u64,
+        scratch_dir: PathBuf,
+    ) -> Self {
+        let output_size = if output_size == source_size && source_size.1 > 1080 {
+            let width = u64::from(source_size.0) * 1080 / u64::from(source_size.1);
+            (width as u32 & !1, 1080)
+        } else {
+            (output_size.0 & !1, output_size.1 & !1)
+        };
+        Self {
+            software_encoder: Some(SOFTWARE_ENCODER),
+            ..Self::hardware(
+                VideoCodec::H264,
+                Vendor::Nvenc,
+                source_size,
+                output_size,
+                fps,
+                bitrate_kbps,
+                segment_ms,
+                scratch_dir,
+            )
         }
     }
 

@@ -92,7 +92,7 @@ vendor_roots='^(vendor|apps/desktop/src-tauri/vendor)/'
 # Enumerating another process's windows. The capture backend does this to find its target;
 # nothing else may.
 window_pattern='EnumWindows|EnumDesktopWindows|FindWindow|GetForegroundWindow'
-capture_backend='crates/capture/src/wgc.rs'
+capture_backend='crates/capture/src/\(wgc\|windows_list\).rs'
 
 # The guard's own files, by exact path: the names they hold are data, not calls.
 guard_files=(
@@ -199,13 +199,13 @@ feature_owners() {
       Win32_UI_Input_Touch) echo "-" ;;
     Win32_UI_Input_KeyboardAndMouse | Win32_System_Diagnostics_ToolHelp) echo "crates/events/Cargo.toml" ;;
     Win32_System_Threading) echo "crates/capture/Cargo.toml xtask/Cargo.toml" ;;
-    Win32_Security) echo "crates/capture/Cargo.toml" ;;
+    Win32_Security) echo "crates/capture/Cargo.toml apps/attimo/Cargo.toml" ;;
     Win32_System_ProcessStatus) echo "xtask/Cargo.toml" ;;
     *) echo "*" ;;
   esac
 }
 feature_failures=""
-for manifest in Cargo.toml crates/*/Cargo.toml xtask/Cargo.toml apps/desktop/src-tauri/Cargo.toml; do
+for manifest in Cargo.toml crates/*/Cargo.toml xtask/Cargo.toml apps/*/Cargo.toml apps/desktop/src-tauri/Cargo.toml; do
   [ -f "$manifest" ] || continue
   for feature in $(grep -oE '"(Win32|Wdk)_[A-Za-z0-9_]+"' "$manifest" | tr -d '"' | sort -u); do
     owners=$(feature_owners "$feature")
