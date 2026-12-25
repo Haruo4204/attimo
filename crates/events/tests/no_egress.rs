@@ -26,21 +26,10 @@
 //!
 //! # The one exception
 //!
-//! The application is not "zero egress, ever". It is **no egress except one user-initiated
-//! update check**: the "Check for updates" button in the settings panel asks one fixed
-//! GitHub URL whether there is a newer release, and the artifact it is offered is verified
-//! against the minisign public key pinned in `apps/desktop/src-tauri/tauri.conf.json`
-//! before it is installed.
-//!
-//! That exception is narrow in three ways, and each of them is a check here:
-//!
-//! - the *source* denylist above is unchanged — no file in this tree gained a client, a
-//!   socket or a name resolution. The plugin's own code is not this project's code;
-//! - the *manifest* check still fails on any direct HTTP-client dependency, and the
-//!   *graph* check now fails on any resolved graph that contains one, with a single
-//!   exemption: the desktop shell's, and only because the updater plugin is in it;
-//! - the loopback bind check is untouched. The updater's requests leave the machine; they
-//!   are not listeners, and nothing was loosened to let them out.
+//! The application is not "zero egress, ever". It is **no egress except the update check** in
+//! `apps/attimo/src/update.rs`: it asks one fixed GitHub address whether there is a newer
+//! release, and installs one only when the user says so and its checksum matches. That file is
+//! the only one of the app's in [`EXEMPT`]; the recording engine has none.
 
 // The test bodies use `unwrap()` throughout; production code does not.
 #![allow(clippy::unwrap_used, clippy::chunks_exact_to_as_chunks)]
@@ -115,6 +104,11 @@ const EXEMPT: &[(&str, &str)] = &[
         "crates/events/examples/gsi_demo",
         "an example that prints the command for a human to run; it is not part of the \
          application and makes no request of its own",
+    ),
+    (
+        "apps/attimo/src/update.rs",
+        "the update check: Windows' own curl asks one fixed GitHub address over HTTPS, a switch \
+         turns it off, and the installer has to match the checksum GitHub published",
     ),
     (
         "xtask/src/sidecars.rs",

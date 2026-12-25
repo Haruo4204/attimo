@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
+- **Added:** an update check. Attimo asks GitHub for the newest version when it
+  starts and once a day, and installs it when you click. It can be turned off.
+- **Changed:** the replay starts over after each clip, so two clips never contain
+  the same moment. If a clip can't be saved, its footage stays available.
+- **Changed:** a double press, or the shortcut and "clip that" together, makes one
+  clip instead of two.
 - **Fixed:** undoing a deletion failed when the clip folder was stored with a
   shortened Windows name, such as `C:\Users\RUNNER~1`.
 

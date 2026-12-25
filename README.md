@@ -66,7 +66,8 @@ flowchart LR
 
 Frames stay on the GPU until they're encoded. FFmpeg copies the video stream and
 muxes it with the audio, and the result goes into a ring buffer in memory.
-Saving cuts the window you asked for out of that buffer without re-encoding.
+Saving cuts the window you asked for out of that buffer without re-encoding, and
+the next clip starts where that one ended.
 
 ## Design decisions
 
@@ -84,7 +85,9 @@ Saving cuts the window you asked for out of that buffer without re-encoding.
   ~50 MB isn't there the rest of the time.
 - **Late audio beats missing audio.** If the noise model falls behind, the
   original mic signal is used for that moment. It never blocks the recording.
-- **No network code of its own.** There's no updater, telemetry or crash reporting.
+- **One network request.** Attimo asks GitHub for the latest release when it
+  starts and once a day, and installs it only if you click. You can turn that off.
+  There's no telemetry or crash reporting.
 
 ## Performance
 

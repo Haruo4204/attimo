@@ -14,7 +14,7 @@ so read it before you post it.
 - Record the game window or nothing. No desktop fallback.
 - No injection, hooks, access to another process's memory, or simulated input.
   `scripts/check-forbidden-apis.sh` must pass.
-- No network access in the app.
+- No network access outside `apps/attimo/src/update.rs`, and nothing about the user in it.
 - Nothing may block the recording thread. If an enhancement fails, record the
   original instead.
 - Say what you tested and on what hardware. If you couldn't test something, say that.

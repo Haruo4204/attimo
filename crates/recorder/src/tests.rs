@@ -661,6 +661,54 @@ fn an_event_triggered_clip_is_stamped_with_the_request_instant() {
     );
 }
 
+/// With `no_overlap`, a clip starts where the last one ended, and a clip that could not be written
+/// gives its footage back.
+#[test]
+fn no_moment_is_in_two_clips() {
+    for no_overlap in [true, false] {
+        let (_tmp, app_data_dir) = application_data_dir("no-overlap");
+        let cfg = stub_config(&app_data_dir);
+        let opts = RecorderOptions { no_overlap, ..options(RecordingMode::ReplayBuffer, false) };
+        let recorder = Recorder::start_with_options(cfg, opts).expect("the recorder starts");
+        wait_for(&recorder, Duration::from_secs(20), "three seconds held", |s| s.span_ms >= 3_000);
+        let end = |c: &RecordedClip| c.started_at_ms + c.metadata.duration_ms;
+
+        let first = recorder.clip_now().expect("the first clip");
+        let second = recorder.clip_now().expect("a clip straight after it");
+        if !no_overlap {
+            assert!(second.started_at_ms < end(&first), "without it the clips do overlap");
+            assert_eq!(recorder.status().kept_until_ms, 0);
+            recorder.stop().expect("stop must succeed");
+            continue;
+        }
+        // The files' own durations are rounded to a frame or an audio block.
+        assert!(second.started_at_ms + 60 >= end(&first), "{} is before {}", second.started_at_ms, end(&first));
+        assert!(second.started_at_ms <= end(&first) + 60, "nothing between them is lost");
+
+        // Two requests at once: the second gets only what the first did not take, or says so.
+        let (a, b) = (recorder.request_clip_now(None).unwrap(), recorder.request_clip_now(None).unwrap());
+        let a = a().expect("the first of two at once");
+        match b() {
+            Ok(b) => assert!(b.started_at_ms + 60 >= end(&a)),
+            Err(err) => assert!(format!("{err:#}").contains("already in the last clip"), "{err:#}"),
+        }
+
+        // A file where the folder should be: the clip fails, and the next one still has its footage.
+        let kept_until = recorder.status().kept_until_ms;
+        let clips_dir = a.metadata.path.parent().unwrap().to_path_buf();
+        let aside = clips_dir.with_extension("aside");
+        std::fs::rename(&clips_dir, &aside).unwrap();
+        std::fs::write(&clips_dir, "").unwrap();
+        recorder.clip_now().expect_err("there is no folder to write to");
+        assert_eq!(recorder.status().kept_until_ms, kept_until);
+        std::fs::remove_file(&clips_dir).unwrap();
+        std::fs::rename(&aside, &clips_dir).unwrap();
+        let retried = recorder.clip_now().expect("the clip after the failed one");
+        assert!(retried.started_at_ms <= kept_until + SEGMENT_SECONDS * 1000 + PRE_SECONDS * 1000);
+        recorder.stop().expect("stop must succeed");
+    }
+}
+
 /// Each chapter's `(start ms, title)`, read back with ffprobe.
 fn chapter_starts(path: &Path, bin: &FfmpegBinaries) -> Vec<(u64, String)> {
     let output = std::process::Command::new(&bin.ffprobe)
@@ -932,6 +980,7 @@ fn options(mode: RecordingMode, mic: bool) -> RecorderOptions {
         detector: None,
         mic_controls: None,
         game_controls: None,
+        no_overlap: false,
         fail_starts: FailStarts::default(),
         audio_backends: AudioBackendOverrides::default(),
         panic_engines: PanicEngines::default(),

@@ -40,6 +40,8 @@ pub struct Settings {
     pub save_sound: bool,
     /// The short notice over the game when a clip is kept.
     pub notice: bool,
+    /// Ask GitHub for a newer version at the start and once a day.
+    pub check_updates: bool,
     /// One of [`THEMES`].
     pub theme: String,
 }
@@ -91,6 +93,7 @@ impl Default for Settings {
             start_with_windows: false,
             save_sound: true,
             notice: true,
+            check_updates: true,
             theme: THEMES[0].into(),
         }
     }

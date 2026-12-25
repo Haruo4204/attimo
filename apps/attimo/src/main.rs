@@ -14,6 +14,7 @@ mod recycle;
 mod settings;
 mod sound;
 mod stats;
+mod update;
 
 use anyhow::{Context, Result};
 use replayed_capture::audio_devices::{list_audio_devices, AudioDevice};
@@ -87,6 +88,11 @@ struct App {
     listen_error: Mutex<Option<String>>,
     last_save: Mutex<Option<Saved>>,
     saves: AtomicU64,
+    /// When the last clip was asked for.
+    asked: Mutex<Option<Instant>>,
+    /// A newer version, once one is found.
+    newer: Mutex<Option<update::Release>>,
+    updating: AtomicBool,
     test: AudioTest,
     meter: Mutex<stats::Meter>,
 }
@@ -146,6 +152,7 @@ impl App {
             mic: MicSection { enabled: s.mic.enabled, device: s.mic.device.clone(), ..Default::default() },
             mic_controls: Some(Arc::clone(&self.mic)),
             game_controls: Some(Arc::clone(&self.sound)),
+            no_overlap: true,
             ..Default::default()
         }
     }
@@ -162,7 +169,21 @@ impl App {
         Ok(Kept { path: clip.path, seconds: ((clip.duration_ms + 500) / 1000).min(length) })
     }
 
+    /// Whether this ask is a second one for the clip being made: a double press, or the key and
+    /// the words together. A clip runs one second past the ask, so it holds this moment too.
+    fn asked_twice(&self) -> bool {
+        let mut last = lock(&self.asked);
+        let twice = last.is_some_and(|at| at.elapsed() < Duration::from_millis(1500));
+        if !twice {
+            *last = self.status().running.then(Instant::now);
+        }
+        twice
+    }
+
     fn save_and_tell(&self) -> Answer<String> {
+        if self.asked_twice() {
+            return Err("That moment is already being kept.".into());
+        }
         let game = self.detector.detected().window;
         let result = say(self.save());
         let s = lock(&self.settings).clone();
@@ -226,6 +247,34 @@ fn hear_words(app: Arc<App>) -> std::io::Result<()> {
             *lock(&app.listen_error) = None;
         }
         std::thread::sleep(pause);
+    })?;
+    Ok(())
+}
+
+/// Looks for a newer version soon after the start and once a day, while that is switched on.
+fn look_for_updates(app: Arc<App>) -> std::io::Result<()> {
+    std::thread::Builder::new().name("updates".into()).spawn(move || {
+        let _ = std::fs::remove_dir_all(app.data.join("update"));
+        let mut next = Instant::now() + Duration::from_secs(5);
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            if !lock(&app.settings).check_updates {
+                *lock(&app.newer) = None;
+                next = Instant::now();
+            } else if Instant::now() >= next {
+                let hours = match update::look() {
+                    Ok(found) => {
+                        *lock(&app.newer) = found;
+                        24
+                    }
+                    Err(err) => {
+                        tracing::info!("no answer about updates: {err:#}");
+                        1
+                    }
+                };
+                next = Instant::now() + Duration::from_secs(hours * 3600);
+            }
+        }
     })?;
     Ok(())
 }
@@ -302,6 +351,9 @@ struct Overview {
     noise_late: u64,
     hotkey: String,
     last_save: Option<Saved>,
+    /// The newer version there is.
+    update: Option<String>,
+    updating: bool,
     cost: stats::Cost,
 }
 
@@ -341,7 +393,7 @@ fn overview(app: Shared) -> Overview {
         fps: status.fps,
         target_fps: status.effective_fps,
         dropped: status.dropped,
-        buffer_ms: if status.running { status.span_ms } else { 0 }.min(s.replay_seconds * 1000),
+        buffer_ms: if status.running { status.span_ms.saturating_sub(status.kept_until_ms) } else { 0 }.min(s.replay_seconds * 1000),
         buffer_goal_ms: s.replay_seconds * 1000,
         buffer_mb: if status.running { status.bytes as f64 / 1_048_576.0 } else { 0.0 },
         game_silent: status.running && status.game_audio_silent,
@@ -351,6 +403,8 @@ fn overview(app: Shared) -> Overview {
         noise_late: app.mic.late_hops(),
         hotkey: s.hotkey,
         last_save: lock(&app.last_save).clone(),
+        update: lock(&app.newer).as_ref().map(|r| r.version.clone()),
+        updating: app.updating.load(Ordering::Relaxed),
         cost: lock(&app.meter).read(),
     }
 }
@@ -691,6 +745,29 @@ fn record_test(app: &Arc<App>) -> Result<check::Report> {
     })
 }
 
+/// Download the newer version, check it, start its installer and quit.
+#[tauri::command(async)]
+fn update_now(handle: AppHandle, app: Shared) -> Answer<()> {
+    say((|| {
+        let idle = || -> Result<()> {
+            anyhow::ensure!(!app.status().running, "Close your game first. Updating restarts Attimo.");
+            Ok(())
+        };
+        idle()?;
+        let release = lock(&app.newer).clone().context("Attimo is up to date.")?;
+        anyhow::ensure!(!app.updating.swap(true, Ordering::SeqCst), "The update is already being downloaded.");
+        let done = update::download(&release, &app.data.join("update")).and_then(|installer| {
+            // A game may have started during the download.
+            idle()?;
+            update::install(&installer)
+        });
+        app.updating.store(false, Ordering::SeqCst);
+        done
+    })())?;
+    handle.exit(0);
+    Ok(())
+}
+
 fn starts_with_windows() -> bool {
     use windows::core::w;
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
@@ -866,6 +943,9 @@ fn main() -> Result<()> {
         listen_error: Mutex::default(),
         last_save: Mutex::default(),
         saves: AtomicU64::new(0),
+        asked: Mutex::default(),
+        newer: Mutex::default(),
+        updating: AtomicBool::new(false),
         test: AudioTest::default(),
         meter: Mutex::default(),
     });
@@ -877,7 +957,7 @@ fn main() -> Result<()> {
         .manage(Arc::clone(&app))
         .invoke_handler(tauri::generate_handler![
             get_settings, set_settings, overview, save_clip, clips, favourite, rename_clip, delete_clip, restore_clip, trim_clip, picture, open_folder, check_clip,
-            pick_file, pick_folder, known_games, devices, test_mic, watch_mic, test_sound, stop_test, level, sample, test_recording
+            pick_file, pick_folder, known_games, devices, test_mic, watch_mic, test_sound, stop_test, level, sample, test_recording, update_now
         ])
         .setup(move |tauri| {
             let handle = tauri.handle().clone();
@@ -893,6 +973,7 @@ fn main() -> Result<()> {
             }
             tray(&handle, &setup)?;
             hear_words(Arc::clone(&setup))?;
+            look_for_updates(Arc::clone(&setup))?;
             if !background {
                 show_window(&handle);
             }

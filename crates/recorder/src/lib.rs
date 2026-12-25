@@ -280,6 +280,8 @@ pub struct RecorderOptions {
     pub mic_controls: Option<Arc<replayed_voice::Controls>>,
     /// Live game-audio volume and level.
     pub game_controls: Option<Arc<replayed_voice::Controls>>,
+    /// Start each clip no earlier than where the last saved one ended, so no moment is in two clips.
+    pub no_overlap: bool,
     /// A test hook: the recording starts that must fail (see [`FailStarts`]).
     ///
     /// The field does not exist outside this crate's own tests, so a front-end cannot set it.
@@ -524,6 +526,8 @@ pub struct RecorderStatus {
     pub bytes: u64,
     /// Media time the ring can prove it holds, in ms; the trigger position and the post-roll clock.
     pub span_ms: u64,
+    /// Where the last clip ended on that timeline, with [`RecorderOptions::no_overlap`]; else 0.
+    pub kept_until_ms: u64,
     /// Video frames lost to GPU handover or encoder backpressure.
     pub dropped: u64,
     /// The same for audio blocks.
@@ -600,6 +604,7 @@ impl RecorderStatus {
             segments: 0,
             bytes: 0,
             span_ms: 0,
+            kept_until_ms: 0,
             dropped: 0,
             dropped_audio: 0,
             dropped_mic_audio: 0,
@@ -800,6 +805,7 @@ struct SharedStatus {
     segments: AtomicU64,
     bytes: AtomicU64,
     span_ms: AtomicU64,
+    kept_until_ms: AtomicU64,
     /// The ledger's position on the media timeline, in ms: where the recording stands *now*.
     ///
     /// Published on every pump so a caller on another thread can stamp an event with the media
@@ -858,6 +864,7 @@ impl SharedStatus {
             segments: AtomicU64::new(0),
             bytes: AtomicU64::new(0),
             span_ms: AtomicU64::new(0),
+            kept_until_ms: AtomicU64::new(0),
             media_ms: AtomicU64::new(0),
             dropped: AtomicU64::new(0),
             dropped_audio: AtomicU64::new(0),
@@ -1276,6 +1283,7 @@ impl Recorder {
             segments: status.segments.load(Ordering::Relaxed),
             bytes: status.bytes.load(Ordering::Relaxed),
             span_ms: status.span_ms.load(Ordering::Relaxed),
+            kept_until_ms: status.kept_until_ms.load(Ordering::Relaxed),
             dropped: status.dropped.load(Ordering::Relaxed),
             dropped_audio: status.dropped_audio.load(Ordering::Relaxed),
             dropped_mic_audio: status.dropped_mic.load(Ordering::Relaxed),
@@ -2234,6 +2242,8 @@ impl Prepared {
             // The clips still being spliced, off the pump thread.
             pending_clips: Vec::new(),
             awaiting_clips: Vec::new(),
+            no_overlap: self.opts.no_overlap,
+            kept_until_ms: 0,
             #[cfg(test)]
             panic_on_run: self.panic_engines.fire(),
             db_path: self.cfg.db_path(),
@@ -2241,6 +2251,7 @@ impl Prepared {
             #[cfg(test)]
             retention_probe: self.retention_probe.clone(),
         };
+        status.kept_until_ms.store(0, Ordering::Relaxed);
         status.publish_recording(
             rate.decision.configured(),
             encoder_fps,
@@ -3158,6 +3169,10 @@ struct Engine {
     pending_clips: Vec<PendingClip>,
     /// The clips waiting for their post-roll (see [`AwaitingClip`]).
     awaiting_clips: Vec<AwaitingClip>,
+    /// See [`RecorderOptions::no_overlap`].
+    no_overlap: bool,
+    /// Where the last clip ended on the ledger's timeline: the earliest the next may start.
+    kept_until_ms: u64,
     /// Time spent inside the capture backend, accumulated over the run
     /// ([`replayed_recorder::pump::PumpCounts::capture`]): the GPU readback cost, reported against wall clock.
     capture_time: Duration,
@@ -3202,6 +3217,8 @@ struct PendingClip {
     started_at_ms: u64,
     /// Why the clip was taken, for the `events` row.
     reason: ClipReason,
+    /// [`Engine::kept_until_ms`] before this clip and because of it, to undo it if the splice fails.
+    kept: (u64, u64),
 }
 
 /// A clip that has been asked for and is waiting for its post-roll to be written.
@@ -4180,15 +4197,26 @@ impl Engine {
             trigger_ms,
             ..
         } = awaiting;
-        let post_ms = post_ms.min(span.saturating_sub(trigger_ms));
+        let mut post_ms = post_ms.min(span.saturating_sub(trigger_ms));
+        let (mut cut_ms, mut pre_ms) = (trigger_ms, window_pre_ms);
+        if self.no_overlap {
+            let end_ms = trigger_ms + post_ms;
+            anyhow::ensure!(end_ms > self.kept_until_ms, "That moment is already in the last clip.");
+            cut_ms = trigger_ms.max(self.kept_until_ms);
+            pre_ms = window_pre_ms.min(cut_ms - self.kept_until_ms);
+            post_ms = end_ms.saturating_sub(cut_ms);
+        }
 
         // The window, resolved: the footage the clip is cut from, and where it starts. The start
         // is the resolved one — the first segment or fragment that overlaps the request — because
         // that is where the clip's first frame really is. The request is only a bound on it.
         let source = self
             .ledger
-            .clip_source(trigger_ms, window_pre_ms, post_ms)?;
+            .clip_source(cut_ms, pre_ms, post_ms)?;
         let started_at_ms = source.start_ms();
+        let clip_end_ms = started_at_ms
+            .saturating_add(source.duration_ms())
+            .saturating_sub(self.ledger.origin_ms());
         // The event's own moment, when the caller knew it. A burst of game events is coalesced
         // before the clip is cut, and the coalescing can run for most of the pre-roll: the
         // request instant is then long after the moment the event describes, and a marker
@@ -4238,14 +4266,24 @@ impl Engine {
                 splice_clip(bin, source, out, encoder, events, trigger, started_at_ms)
             })
             .context("spawning the clip's splice thread")?;
+        let kept = (self.kept_until_ms, clip_end_ms);
         self.pending_clips.push(PendingClip {
             reply,
             worker,
             at_ms,
             started_at_ms,
             reason,
+            kept,
         });
+        if self.no_overlap {
+            self.set_kept_until(clip_end_ms);
+        }
         Ok(())
+    }
+
+    fn set_kept_until(&mut self, at_ms: u64) {
+        self.kept_until_ms = at_ms;
+        self.status.kept_until_ms.store(at_ms, Ordering::Relaxed);
     }
 
     /// How long the post-roll wait may take.
@@ -4296,7 +4334,12 @@ impl Engine {
         };
         let pending = self.pending_clips.swap_remove(index);
         let reply = pending.reply.clone();
+        let (before, after) = pending.kept;
         let outcome = self.finish_clip(pending);
+        // Nothing was saved, so the footage is free for the next clip (unless one was cut since).
+        if outcome.is_err() && self.no_overlap && self.kept_until_ms == after {
+            self.set_kept_until(before);
+        }
         self.publish_pending_clips();
         let _ = reply.send(outcome);
     }

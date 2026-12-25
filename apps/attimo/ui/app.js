@@ -246,6 +246,7 @@ const PAGES = {
     row("Start with Windows", "Waits next to the clock.", onOff("Start with Windows", (s) => s.start_with_windows, (s, v) => (s.start_with_windows = v))),
     row("Sound when kept", "", onOff("Sound when kept", (s) => s.save_sound, (s, v) => (s.save_sound = v))),
     row("Notice in game", "", onOff("Notice in game", (s) => s.notice, (s, v) => (s.notice = v))),
+    row("Check for updates", "Asks GitHub at the start and once a day.", onOff("Check for updates", (s) => s.check_updates, (s, v) => (s.check_updates = v))),
   ],
   Tests: [
     row("Microphone", "Hear yourself with and without noise cancellation.", el("div", { className: "act" }, watch, micTest), meter, micOut),
@@ -316,6 +317,9 @@ function drawStatus() {
   text($("sub"), problem || (!settings.enabled ? "Turn Hold games on in Settings, App." : idle ? now.ignored.length ? `${now.ignored.join(", ")} is switched off.` : "Open a game."
     : kept ? "It is in your clips." : `${held === 1 ? "second" : "seconds"} of ${now.game ?? "your game"}`));
   $("mute").hidden = settings.mic.enabled || !settings.enabled;
+  $("update").hidden = !now.update;
+  $("update").disabled = now.updating;
+  text($("update"), now.updating ? "Downloading the update" : `Update to ${now.update}`);
   blocks.className = kept ? "kept" : idle && settings.enabled ? "wait" : "";
   [...blocks.children].forEach((b, i) => (b.className = i < lit ? i === lit - 1 && lit < 20 ? "on new" : "on" : ""));
   $("keep").disabled = idle || busy;
@@ -342,6 +346,11 @@ async function keep() {
   refresh().catch(tell);
 }
 $("keep").onclick = keep;
+$("update").onclick = () => {
+  now.updating = true;
+  drawStatus();
+  invoke("update_now").catch((err) => { tell(err); refresh().catch(tell); });
+};
 
 // Clips.
 let filter = "", selected = null, from = 0, to = 0, copied = false;

@@ -1,6 +1,6 @@
 [package]
 name = "attimo"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 description = "Lightweight game instant replay for Windows"
@@ -12,6 +12,7 @@ publish = false
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
 tracing = "0.1"
 tracing-subscriber = "0.3"
 tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png"] }

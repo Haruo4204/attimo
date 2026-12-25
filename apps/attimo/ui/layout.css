@@ -51,7 +51,7 @@ body[data-back] main{animation-name:out}
 #big.pop{animation:pop .3s steps(4)}
 @keyframes pop{0%{transform:translateY(12px)}50%{transform:translateY(-8px)}}
 #sub{margin:12px 0 0;color:var(--ink2);text-wrap:balance}.bad{color:var(--bad)!important}
-#mute{margin-top:8px;color:var(--acc);text-decoration:underline;text-underline-offset:3px}
+#mute,#update{margin-top:8px;font:inherit;color:var(--acc);text-decoration:underline;text-underline-offset:3px}
 #blocks{display:flex;gap:4px;height:32px;flex:none}
 #blocks i{flex:1;background:var(--raised);transition:background-color .2s steps(3)}
 #blocks i.on{background:var(--acc);animation:drop .3s steps(4)}

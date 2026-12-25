@@ -8,8 +8,16 @@
 2. Press **Alt K**, click **Keep**, or say "clip that".
 3. The clip appears under **Clips** and in its game's folder.
 
+The counter then starts again from 0, so the next clip never repeats that moment.
+
 Pick 15, 30, 60 or 120 seconds on the home page. Closing the window doesn't stop
 Attimo: it stays next to the clock. Right-click its icon there to pause or quit.
+
+## Updates
+
+When there's a newer version, **Update to** appears on the home page. Click it with
+your game closed: Attimo downloads the update, installs it and opens again. Your
+settings and clips stay.
 
 ## Clips
 
@@ -59,7 +67,8 @@ was funny", which contains the same words. Background noise makes it miss more.
 
 ## Privacy
 
-- Attimo makes no internet connections. Its parts talk to each other inside your PC.
+- Attimo asks GitHub for the newest version when it starts and once a day. Nothing
+  about you or your clips is sent. Turn it off in **Settings > App**.
 - Clips are normal, unencrypted videos in the folder you choose.
 - Settings, the clip list and a log are in `%LOCALAPPDATA%\attimo`.
 - The microphone is used only for your voice, "clip that" and the microphone tests.
